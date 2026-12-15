@@ -1,0 +1,1908 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="挟まれたコマが裏返らずに飛び出して逃げる、オセロ風の対戦ゲーム。CPU対戦と2人対戦、勝ち方チュートリアルとコーチモードつき。" />
+    <link rel="icon" href="data:," />
+    <title>エスケープ＆ターン</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #e7ede4;
+        --surface: #f7f5ec;
+        --text: #1d2a21;
+        --dim: #5d6f62;
+        --border: #c9d4c6;
+        --accent: #b97e10;
+        --on-accent: #ffffff;
+        --gold: #f0b429;
+        --gold-ink: #2a1e05;
+        --danger: #c0392b;
+        --caution: #e4572e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14201a;
+          --surface: #1e2f26;
+          --text: #eef3ea;
+          --dim: #9db3a4;
+          --border: #33473a;
+          --accent: #f0b429;
+          --on-accent: #2a1e05;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button { font: inherit; cursor: pointer; min-height: 2.5rem; }
+      button:disabled { cursor: default; opacity: 0.4; }
+      .wrap { max-width: 34rem; margin: 0 auto; padding: 0.75rem 0.75rem 1.5rem; }
+
+      /* Entrance */
+      .intro {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 1rem 1rem 0.9rem;
+        margin-bottom: 0.9rem;
+      }
+      .intro h1 { margin: 0; font-size: 1.55rem; line-height: 1.25; letter-spacing: 0.01em; }
+      .intro .tagline { margin: 0.35rem 0 0; font-size: 0.95rem; line-height: 1.55; }
+      .intro .tagline strong { color: var(--accent); }
+      .intro-main { display: flex; gap: 0.9rem; align-items: center; margin-top: 0.7rem; }
+      .points { margin: 0; padding-left: 1.15rem; font-size: 0.875rem; line-height: 1.6; flex: 1; min-width: 0; }
+      .points li { margin: 0.15rem 0; }
+      .intro-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; }
+      .btn-primary {
+        flex: 1 1 10rem;
+        border: 0; border-radius: 999px; padding: 0.65rem 1.2rem;
+        background: var(--accent); color: var(--on-accent);
+        font-weight: 700; font-size: 1rem;
+      }
+      .btn-ghost {
+        border: 1px solid var(--border); border-radius: 999px; padding: 0.65rem 1rem;
+        background: var(--bg); color: var(--text); font-weight: 700; font-size: 0.9rem;
+      }
+      .intro-note { margin: 0.65rem 0 0; font-size: 0.75rem; color: var(--dim); line-height: 1.5; }
+
+      /* Escape diagram */
+      .diagram { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; flex-shrink: 0; }
+      .diagram .row { display: flex; gap: 0.25rem; }
+      .diagram .cell {
+        width: 2.4rem; height: 2.4rem; border-radius: 0.45rem;
+        display: flex; align-items: center; justify-content: center; padding: 0.2rem;
+      }
+      .diagram .arrow { background: rgba(240, 180, 41, 0.85); color: var(--gold-ink); font-weight: 700; font-size: 1.05rem; }
+      .diagram figcaption { font-size: 0.68rem; color: var(--dim); text-align: center; padding-top: 0.15rem; max-width: 8.5rem; }
+      figure.diagram { margin: 0; }
+
+      /* Score header */
+      .score { display: flex; align-items: stretch; gap: 0.5rem; }
+      .chip {
+        flex: 1; display: flex; align-items: center; gap: 0.5rem;
+        border: 1px solid var(--border); border-radius: 0.75rem;
+        background: var(--surface); padding: 0.45rem 0.75rem; opacity: 0.78;
+      }
+      .chip.active { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); opacity: 1; }
+      .chip .disc-wrap { width: 1.75rem; height: 1.75rem; flex-shrink: 0; }
+      .chip .who { display: block; font-size: 0.72rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .chip .num { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.15; }
+      .score-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 0.25rem; text-align: center; }
+      .score-mid .move-no { font-size: 0.72rem; color: var(--dim); }
+      .score-mid .mode { font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
+      .message {
+        min-height: 1.75rem; margin: 0; padding: 0.3rem 0.5rem 0.1rem;
+        display: flex; align-items: center; justify-content: center;
+        text-align: center; font-size: 0.9rem; font-weight: 500;
+      }
+
+      /* Board */
+      .board-frame {
+        position: relative; border-radius: 1rem; background: #3b2a1e;
+        padding: 2.2%; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        scroll-margin-top: 0.75rem;
+      }
+      .board-inner { position: relative; aspect-ratio: 1; width: 100%; overflow: hidden; border-radius: 0.5rem; }
+      .board-grid { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); height: 100%; width: 100%; }
+      .sq {
+        position: relative; display: flex; align-items: center; justify-content: center;
+        border: 0; padding: 0; min-height: 0; -webkit-tap-highlight-color: transparent;
+      }
+      .disc {
+        position: relative; display: block; border-radius: 999px; width: 82%; height: 82%;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 -2px 4px rgba(0, 0, 0, 0.25);
+      }
+      .disc.fill { width: 100%; height: 100%; }
+      .disc.black { background: radial-gradient(circle at 35% 30%, #5a5a5a, #1a1a1a 65%, #000); }
+      .disc.white { background: radial-gradient(circle at 35% 30%, #ffffff, #f0ead8 60%, #cfc7ae); }
+      .disc.ring-gold { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 3px var(--gold); }
+      .disc.ghost { box-shadow: inset 0 0 0 2px rgba(240, 180, 41, 0.9); }
+      .legal-dot {
+        display: block; width: 26%; height: 26%; border-radius: 999px; opacity: 0.45;
+        box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+      }
+      .escape-target {
+        position: absolute; inset: 6%; border-radius: 0.4rem;
+        background: rgba(240, 180, 41, 0.7); box-shadow: 0 0 0 2px var(--gold);
+      }
+      .ghost-wrap { position: relative; display: block; width: 82%; height: 82%; opacity: 0.7; }
+      .last-dot {
+        position: absolute; right: 8%; top: 8%; width: 14%; height: 14%;
+        border-radius: 999px; background: var(--gold); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+      }
+      .cell-ring { position: absolute; inset: 3%; border-radius: 0.4rem; pointer-events: none; }
+      .cell-ring.gold-strong { box-shadow: inset 0 0 0 4px var(--gold); }
+      .cell-ring.gold { box-shadow: inset 0 0 0 3px rgba(240, 180, 41, 0.9); }
+      .cell-ring.white-soft { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+      .cell-ring.white { box-shadow: inset 0 0 0 3px #fff; }
+      .cell-ring.white-dim { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6); }
+      .cell-ring.caution { box-shadow: inset 0 0 0 3px var(--caution); }
+      .badge {
+        position: absolute; display: flex; align-items: center; justify-content: center;
+        width: 36%; height: 36%; min-width: 1rem; min-height: 1rem;
+        border-radius: 999px; font-size: 0.625rem; font-weight: 700; line-height: 1;
+        background: var(--gold); color: var(--gold-ink);
+      }
+      .badge.tr { right: -0.125rem; top: -0.125rem; }
+      .badge.tl { left: -0.125rem; top: -0.125rem; width: 34%; height: 34%; }
+      .badge.caution { background: var(--caution); color: #fff; }
+      .badge.done { background: rgba(255, 255, 255, 0.7); color: #3b2a1e; }
+      .badge.escape-star { z-index: 10; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+      .flip-wrap { position: relative; display: block; width: 82%; height: 82%; perspective: 300px; }
+      .flip-inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; }
+      .flip-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+      .flip-face.back { transform: rotateY(180deg); }
+      .flying {
+        pointer-events: none; position: absolute; z-index: 10;
+        display: flex; align-items: center; justify-content: center;
+        width: 12.5%; height: 12.5%;
+      }
+      .finished-veil {
+        position: absolute; inset: 0; z-index: 5;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 0.5rem; background: rgba(0, 0, 0, 0.55); color: #fff; text-align: center; padding: 1rem;
+      }
+      .finished-veil .result { margin: 0; font-size: 1.5rem; font-weight: 700; }
+      .finished-veil .final-score { margin: 0; font-size: 1rem; }
+      .finished-veil button {
+        margin-top: 0.25rem; border: 0; border-radius: 999px; padding: 0.55rem 1.5rem;
+        background: var(--gold); color: var(--gold-ink); font-weight: 700;
+      }
+
+      @keyframes disc-pop { 0% { transform: scale(0.3); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+      .disc-pop { animation: disc-pop 0.32s ease-out; }
+      @keyframes disc-wiggle {
+        0%, 100% { transform: translateX(0) rotate(0deg); }
+        25% { transform: translateX(-1.5px) rotate(-4deg); }
+        75% { transform: translateX(1.5px) rotate(4deg); }
+      }
+      .disc-wiggle { animation: disc-wiggle 0.28s ease-in-out infinite; }
+      @keyframes disc-hop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+      .disc-hop { animation: disc-hop 0.48s ease-in-out; }
+      @keyframes disc-flip { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+      .disc-flip-inner { animation: disc-flip 0.52s ease-in-out forwards; }
+      @keyframes escape-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+      .escape-pulse { animation: escape-pulse 0.9s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        .disc-pop, .disc-wiggle, .disc-hop, .escape-pulse { animation: none; }
+        .disc-flip-inner { animation-duration: 0.01s; }
+      }
+
+      /* Coach */
+      .coach {
+        margin-top: 0.5rem; border-radius: 0.75rem; background: var(--surface);
+        padding: 0.55rem 0.75rem; box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .coach-off { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+      .coach-off p { margin: 0; font-size: 0.875rem; }
+      .coach-off .dim, .dim { color: var(--dim); }
+      .coach-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+      .coach-head p { margin: 0; font-size: 0.875rem; font-weight: 700; }
+      .btn-small {
+        flex-shrink: 0; border: 0; border-radius: 999px; padding: 0.4rem 1rem;
+        background: var(--accent); color: var(--on-accent); font-size: 0.875rem; font-weight: 700;
+      }
+      .btn-small.plain {
+        background: var(--bg); color: var(--dim); font-size: 0.75rem; padding: 0.3rem 0.75rem;
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .coach-body { margin-top: 0.4rem; font-size: 0.875rem; }
+      .coach-body p { margin: 0.25rem 0; }
+      .advice-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+      .advice-chip {
+        border: 0; border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.875rem; font-weight: 700;
+        background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .advice-chip.selected { background: var(--gold); color: var(--gold-ink); box-shadow: inset 0 0 0 1px var(--gold); }
+      .advice-chip.selected.caution { background: var(--caution); color: #fff; box-shadow: inset 0 0 0 1px var(--caution); }
+      .advice-detail { margin-top: 0.4rem; max-height: 9rem; overflow-y: auto; padding-right: 0.25rem; }
+      .advice-detail .verdict { font-weight: 700; }
+      .advice-detail ul { margin: 0.25rem 0; padding: 0; list-style: none; line-height: 1.4; }
+      .advice-detail li { display: flex; gap: 0.4rem; margin: 0.2rem 0; }
+      .advice-detail .note { font-size: 0.72rem; color: var(--dim); }
+      .btn-wide {
+        margin-top: 0.5rem; width: 100%; border: 0; border-radius: 999px; padding: 0.55rem 1rem;
+        background: var(--accent); color: var(--on-accent); font-size: 0.875rem; font-weight: 700;
+      }
+      .escape-option {
+        display: block; width: 100%; text-align: left; border: 0; border-radius: 0.5rem;
+        padding: 0.45rem 0.75rem; font-size: 0.875rem; margin-top: 0.4rem;
+        background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .escape-option.best { background: rgba(240, 180, 41, 0.25); font-weight: 700; box-shadow: inset 0 0 0 1px var(--gold); }
+      .escape-option .reason { display: block; font-size: 0.72rem; font-weight: 400; color: var(--dim); }
+
+      /* Controls */
+      .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding-top: 0.6rem; }
+      .ctl {
+        border: 0; border-radius: 999px; padding: 0.5rem 1.15rem; font-size: 0.875rem; font-weight: 700;
+        background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .ctl.danger { background: var(--danger); color: #fff; box-shadow: none; }
+      .stats { margin: 0; padding: 0.45rem 0 0.25rem; text-align: center; font-size: 0.72rem; color: var(--dim); line-height: 1.6; }
+
+      /* Overlays */
+      .overlay {
+        position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center;
+        background: rgba(0, 0, 0, 0.5);
+      }
+      .sheet {
+        width: 100%; max-width: 28rem; max-height: 88dvh; overflow-y: auto;
+        background: var(--surface); color: var(--text);
+        border-radius: 1rem 1rem 0 0; padding: 1.25rem;
+        padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .sheet.wide { max-width: 32rem; }
+      @media (min-width: 640px) {
+        .overlay { align-items: center; }
+        .sheet { border-radius: 1rem; }
+      }
+      .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+      .sheet-head h2 { margin: 0; font-size: 1.125rem; }
+      .close-btn {
+        width: 2.4rem; height: 2.4rem; border: 0; border-radius: 999px;
+        background: var(--bg); color: var(--text); font-size: 1.05rem;
+        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      }
+      .prose { font-size: 0.875rem; line-height: 1.65; }
+      .prose p { margin: 0.6rem 0; }
+      .prose ul, .prose ol { margin: 0.6rem 0; padding-left: 1.25rem; }
+      .prose li { margin: 0.35rem 0; }
+      .prose .tip { background: var(--bg); border-radius: 0.5rem; padding: 0.75rem; }
+      .setting-row { margin-top: 0.75rem; }
+      .setting-row > p { margin: 0 0 0.4rem; font-size: 0.875rem; font-weight: 700; }
+      .segmented { display: flex; background: var(--bg); border-radius: 999px; padding: 0.25rem; box-shadow: inset 0 0 0 1px var(--border); }
+      .segmented button {
+        flex: 1; border: 0; border-radius: 999px; padding: 0.4rem 0.75rem;
+        background: transparent; color: var(--dim); font-size: 0.875rem; font-weight: 700;
+      }
+      .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+      .sheet .note-center { margin-top: 0.5rem; text-align: center; font-size: 0.72rem; color: var(--dim); }
+
+      /* Mini boards (tutorial / practice) */
+      .mini { margin: 0 auto; width: 100%; max-width: 19.5rem; }
+      .mini-frame { border-radius: 0.5rem; background: #3b2a1e; padding: 0.4rem; }
+      .mini-grid { display: grid; overflow: hidden; border-radius: 0.35rem; }
+      .mini-sq {
+        position: relative; display: flex; align-items: center; justify-content: center;
+        aspect-ratio: 1; border: 0; padding: 0; min-height: 0;
+      }
+      .mini-sq .disc-wrap { display: block; width: 82%; height: 82%; }
+      .mini-sq .mark { font-size: 1rem; font-weight: 700; color: var(--gold); }
+      .mini figcaption { padding-top: 0.3rem; text-align: center; font-size: 0.72rem; color: var(--dim); line-height: 1.5; }
+      .mini-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+      .tutorial-step-no { margin: 0; font-size: 0.72rem; color: var(--dim); }
+      .tutorial-title { margin: 0.15rem 0 0; font-size: 1.125rem; }
+      .tutorial-nav { margin-top: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+      .tutorial-nav .dots { display: flex; gap: 0.4rem; }
+      .tutorial-nav .dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--border); }
+      .tutorial-nav .dot.on { background: var(--accent); }
+      .nav-btn {
+        border: 0; border-radius: 999px; padding: 0.5rem 1.15rem; font-size: 0.875rem; font-weight: 700;
+        background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--border);
+      }
+      .nav-btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+      .feedback { margin-top: 0.5rem; border-radius: 0.5rem; padding: 0.75rem; font-size: 0.875rem; line-height: 1.6; background: var(--bg); }
+      .feedback.solved { background: rgba(240, 180, 41, 0.25); }
+      .practice-actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+      .link-btn { border: 0; background: none; padding: 0.4rem 0; font-size: 0.875rem; font-weight: 700; color: var(--dim); text-decoration: underline; }
+      @media (max-width: 26rem) {
+        .intro-main { flex-direction: column; align-items: stretch; }
+        .diagram { align-self: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="intro" aria-label="ゲームの紹介">
+        <h1>エスケープ＆ターン</h1>
+        <p class="tagline">挟まれたコマは裏返らず、<strong>飛び出して逃げます</strong>。逃げ場がなければ捕まって裏返る、オセロ風の対戦ゲームです。</p>
+        <div class="intro-main">
+          <ul class="points">
+            <li>置き方はオセロと同じ。相手のコマを挟める空きマスにだけ置けます。</li>
+            <li>挟まれたコマは、挟まれた列に垂直な方向へ逃げます。両方向空いていれば逃げる側が選びます。</li>
+            <li>逃げ場を塞いでから挟めば捕まえられます。壁際と角が鍵です。</li>
+          </ul>
+          <div id="intro-diagram"></div>
+        </div>
+        <div class="intro-actions">
+          <button type="button" class="btn-primary" id="btn-play-cpu">CPUと対戦する</button>
+          <button type="button" class="btn-ghost" id="btn-intro-rules">ルール</button>
+          <button type="button" class="btn-ghost" id="btn-intro-tutorial">勝ち方チュートリアル</button>
+        </div>
+        <p class="intro-note">登録もインストールも不要で、そのまま遊べます。対局と成績はこのページを開いている間だけ保持され、再読み込みすると最初に戻ります。</p>
+      </section>
+
+      <section id="game" aria-label="対局">
+        <div class="score">
+          <div class="chip" id="chip-black"></div>
+          <div class="score-mid">
+            <span class="move-no" id="move-no"></span>
+            <span class="mode" id="mode-label"></span>
+          </div>
+          <div class="chip" id="chip-white"></div>
+        </div>
+        <p class="message" id="message" aria-live="polite"></p>
+        <div class="board-frame" id="board-frame">
+          <div class="board-inner" id="board-inner"></div>
+        </div>
+        <div id="coach"></div>
+        <div class="controls" id="controls"></div>
+        <p class="stats" id="stats"></p>
+      </section>
+    </main>
+    <div id="overlay-root"></div>
+
+    <script>
+      "use strict";
+      // Core rules + CPU + coach analysis, shared with the original
+      // エスケープ＆ターン. Board: 64 cells, 0 empty / 1 black / -1 white.
+      // Sandwiched discs escape perpendicular to the sandwich line instead
+      // of flipping; with no escape cell they are caught and flip.
+      const BLACK = 1;
+const WHITE = -1;
+const DIRS = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1]
+];
+const rowOf = (pos) => Math.floor(pos / 8);
+const colOf = (pos) => pos % 8;
+const inBoard = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+const opponent = (color) => color === BLACK ? WHITE : BLACK;
+function initialBoard() {
+  const board = new Array(64).fill(0);
+  board[3 * 8 + 3] = WHITE;
+  board[3 * 8 + 4] = BLACK;
+  board[4 * 8 + 3] = BLACK;
+  board[4 * 8 + 4] = WHITE;
+  return board;
+}
+function sandwichedFor(board, pos, color) {
+  if (board[pos] !== 0)
+    return [];
+  const r = rowOf(pos);
+  const c = colOf(pos);
+  const opp = opponent(color);
+  const result = [];
+  for (const [dr, dc] of DIRS) {
+    const line = [];
+    let nr = r + dr;
+    let nc = c + dc;
+    while (inBoard(nr, nc) && board[nr * 8 + nc] === opp) {
+      line.push({ pos: nr * 8 + nc, dr, dc });
+      nr += dr;
+      nc += dc;
+    }
+    if (line.length > 0 && inBoard(nr, nc) && board[nr * 8 + nc] === color) {
+      result.push(...line);
+    }
+  }
+  return result;
+}
+function legalMoves(board, color) {
+  const moves = [];
+  for (let pos = 0;pos < 64; pos++) {
+    if (board[pos] !== 0)
+      continue;
+    const sandwiched = sandwichedFor(board, pos, color);
+    if (sandwiched.length > 0)
+      moves.push({ pos, sandwiched });
+  }
+  return moves;
+}
+function escapeOptions(board, s) {
+  const r = rowOf(s.pos);
+  const c = colOf(s.pos);
+  const options = [];
+  for (const [dr, dc] of [
+    [s.dc, -s.dr],
+    [-s.dc, s.dr]
+  ]) {
+    const nr = r + dr;
+    const nc = c + dc;
+    if (inBoard(nr, nc) && board[nr * 8 + nc] === 0)
+      options.push(nr * 8 + nc);
+  }
+  return options;
+}
+function applyEscape(board, s, dest, mover) {
+  const next = board.slice();
+  if (dest === null) {
+    next[s.pos] = mover;
+  } else {
+    next[dest] = next[s.pos] ?? 0;
+    next[s.pos] = 0;
+  }
+  return next;
+}
+function resolveMove(board, move, color, choose) {
+  let next = board.slice();
+  next[move.pos] = color;
+  const escaping = opponent(color);
+  for (const s of move.sandwiched) {
+    const options = escapeOptions(next, s);
+    if (options.length === 0) {
+      next = applyEscape(next, s, null, color);
+    } else if (options.length === 1) {
+      next = applyEscape(next, s, options[0] ?? null, color);
+    } else {
+      next = applyEscape(next, s, choose(next, s, options, escaping), color);
+    }
+  }
+  return next;
+}
+function counts(board) {
+  let black = 0;
+  let white = 0;
+  let empty = 0;
+  for (const cell of board) {
+    if (cell === BLACK)
+      black++;
+    else if (cell === WHITE)
+      white++;
+    else
+      empty++;
+  }
+  return { black, white, empty };
+}
+const POS = [
+  60,
+  -14,
+  -6,
+  -2,
+  -2,
+  -6,
+  -14,
+  60,
+  -14,
+  -18,
+  -2,
+  0,
+  0,
+  -2,
+  -18,
+  -14,
+  -6,
+  -2,
+  6,
+  4,
+  4,
+  6,
+  -2,
+  -6,
+  -2,
+  0,
+  4,
+  2,
+  2,
+  4,
+  0,
+  -2,
+  -2,
+  0,
+  4,
+  2,
+  2,
+  4,
+  0,
+  -2,
+  -6,
+  -2,
+  6,
+  4,
+  4,
+  6,
+  -2,
+  -6,
+  -14,
+  -18,
+  -2,
+  0,
+  0,
+  -2,
+  -18,
+  -14,
+  60,
+  -14,
+  -6,
+  -2,
+  -2,
+  -6,
+  -14,
+  60
+];
+const greedyEscape = (_board, _s, options) => {
+  let best = options[0] ?? 0;
+  for (const opt of options) {
+    if ((POS[opt] ?? 0) > (POS[best] ?? 0))
+      best = opt;
+  }
+  return best;
+};
+function evaluate(board, color) {
+  const opp = opponent(color);
+  const { black, white, empty } = counts(board);
+  const mine = color === BLACK ? black : white;
+  const theirs = color === BLACK ? white : black;
+  const discWeight = 4 + (64 - empty) / 4;
+  let score = (mine - theirs) * discWeight;
+  for (let pos = 0;pos < 64; pos++) {
+    const cell = board[pos];
+    if (cell === color)
+      score += POS[pos] ?? 0;
+    else if (cell === opp)
+      score -= POS[pos] ?? 0;
+  }
+  const myMobility = legalMoves(board, color).length;
+  const oppMobility = legalMoves(board, opp).length;
+  score += (myMobility - oppMobility) * 3;
+  return score;
+}
+function search(board, turn, depth, alpha, beta, root) {
+  const moves = legalMoves(board, turn);
+  if (moves.length === 0) {
+    const oppMoves = legalMoves(board, opponent(turn));
+    if (oppMoves.length === 0) {
+      const { black, white } = counts(board);
+      const diff = root === BLACK ? black - white : white - black;
+      return diff * 1000;
+    }
+    if (depth === 0)
+      return evaluate(board, root);
+    return search(board, opponent(turn), depth - 1, alpha, beta, root);
+  }
+  if (depth === 0)
+    return evaluate(board, root);
+  const ordered = moves.slice().sort((a, b) => (POS[b.pos] ?? 0) - (POS[a.pos] ?? 0));
+  if (turn === root) {
+    let best = -1 / 0;
+    for (const move of ordered) {
+      const next = resolveMove(board, move, turn, greedyEscape);
+      best = Math.max(best, search(next, opponent(turn), depth - 1, alpha, beta, root));
+      alpha = Math.max(alpha, best);
+      if (alpha >= beta)
+        break;
+    }
+    return best;
+  }
+  let best = 1 / 0;
+  for (const move of ordered) {
+    const next = resolveMove(board, move, turn, greedyEscape);
+    best = Math.min(best, search(next, opponent(turn), depth - 1, alpha, beta, root));
+    beta = Math.min(beta, best);
+    if (alpha >= beta)
+      break;
+  }
+  return best;
+}
+function chooseCpuMove(board, color, difficulty) {
+  const moves = legalMoves(board, color);
+  if (moves.length === 0)
+    return null;
+  if (difficulty === "easy") {
+    return moves[Math.floor(Math.random() * moves.length)] ?? null;
+  }
+  const { empty } = counts(board);
+  const depth = difficulty === "hard" ? empty <= 10 ? empty : 4 : empty <= 8 ? empty : 2;
+  let bestScore = -1 / 0;
+  let bestMoves = [];
+  for (const move of moves) {
+    const next = resolveMove(board, move, color, greedyEscape);
+    let score = search(next, opponent(color), depth - 1, -1 / 0, 1 / 0, color);
+    if (difficulty === "normal")
+      score += Math.random() * 24 - 12;
+    if (score > bestScore + 0.001) {
+      bestScore = score;
+      bestMoves = [move];
+    } else if (score >= bestScore - 0.001) {
+      bestMoves.push(move);
+    }
+  }
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)] ?? null;
+}
+function chooseCpuEscape(board, s, options, escaping, mover, remaining, difficulty) {
+  if (difficulty === "easy") {
+    return options[Math.floor(Math.random() * options.length)] ?? options[0] ?? s.pos;
+  }
+  let best = options[0] ?? s.pos;
+  let bestScore = -1 / 0;
+  for (const opt of options) {
+    let next = applyEscape(board, s, opt, mover);
+    for (const rest of remaining) {
+      const restOptions = escapeOptions(next, rest);
+      if (restOptions.length === 0)
+        next = applyEscape(next, rest, null, mover);
+      else if (restOptions.length === 1)
+        next = applyEscape(next, rest, restOptions[0] ?? null, mover);
+      else
+        next = applyEscape(next, rest, greedyEscape(next, rest, restOptions, escaping), mover);
+    }
+    let score = evaluate(next, escaping);
+    if (difficulty === "normal")
+      score += Math.random() * 16 - 8;
+    if (score > bestScore) {
+      bestScore = score;
+      best = opt;
+    }
+  }
+  return best;
+}
+const isCornerPos = (pos) => pos === 0 || pos === 7 || pos === 56 || pos === 63;
+const isEdgePos = (pos) => {
+  const r = rowOf(pos);
+  const c = colOf(pos);
+  return r === 0 || r === 7 || c === 0 || c === 7;
+};
+function resolveSandwiched(board, sandwiched, mover) {
+  const escaping = opponent(mover);
+  if (sandwiched.length > 9) {
+    let current = board;
+    const outcomes = [];
+    for (const s of sandwiched) {
+      const options = escapeOptions(current, s);
+      const dest = options.length === 0 ? null : options.length === 1 ? options[0] ?? null : greedyEscape(current, s, options, escaping);
+      outcomes.push(dest);
+      current = applyEscape(current, s, dest, mover);
+    }
+    const caught = outcomes.filter((o) => o === null).length;
+    return { board: current, outcomes, caught, escaped: outcomes.length - caught };
+  }
+  const walk = (current, index, outcomes) => {
+    if (index >= sandwiched.length) {
+      return {
+        board: current,
+        outcomes,
+        caught: outcomes.filter((o) => o === null).length,
+        score: evaluate(current, escaping)
+      };
+    }
+    const s = sandwiched[index];
+    if (!s)
+      return walk(current, index + 1, outcomes);
+    const options = escapeOptions(current, s);
+    if (options.length === 0) {
+      return walk(applyEscape(current, s, null, mover), index + 1, [...outcomes, null]);
+    }
+    let best = null;
+    for (const dest of options) {
+      const candidate = walk(applyEscape(current, s, dest, mover), index + 1, [
+        ...outcomes,
+        dest
+      ]);
+      if (!best || candidate.caught < best.caught || candidate.caught === best.caught && candidate.score > best.score) {
+        best = candidate;
+      }
+    }
+    return best;
+  };
+  const result = walk(board, 0, []);
+  return {
+    board: result.board,
+    outcomes: result.outcomes,
+    caught: result.caught,
+    escaped: result.outcomes.length - result.caught
+  };
+}
+function resolveMoveDetailed(board, move, color) {
+  const placed = board.slice();
+  placed[move.pos] = color;
+  return resolveSandwiched(placed, move.sandwiched, color);
+}
+function nearEmptyCorner(board, pos) {
+  if (isCornerPos(pos))
+    return false;
+  const r = rowOf(pos);
+  const c = colOf(pos);
+  for (const corner of [0, 7, 56, 63]) {
+    if (board[corner] !== 0)
+      continue;
+    if (Math.abs(rowOf(corner) - r) <= 1 && Math.abs(colOf(corner) - c) <= 1)
+      return true;
+  }
+  return false;
+}
+function analyzeMoves(board, color) {
+  const moves = legalMoves(board, color);
+  const { empty } = counts(board);
+  const depthAfter = empty <= 8 ? 6 : empty <= 12 ? 4 : 2;
+  const opp = opponent(color);
+  const analysed = moves.map((move) => {
+    const resolution = resolveMoveDetailed(board, move, color);
+    const after = resolution.board;
+    const replies = legalMoves(after, opp);
+    let reply = null;
+    let score;
+    if (replies.length === 0) {
+      score = search(after, opp, depthAfter, -1 / 0, 1 / 0, color);
+    } else {
+      let bestForOpponent = 1 / 0;
+      for (const replyMove of replies) {
+        const replyResolution = resolveMoveDetailed(after, replyMove, opp);
+        const value = search(replyResolution.board, color, depthAfter - 1, -1 / 0, 1 / 0, color);
+        const candidate = {
+          pos: replyMove.pos,
+          sandwiched: replyMove.sandwiched.length,
+          caught: replyResolution.caught,
+          isCorner: isCornerPos(replyMove.pos),
+          catchesPlaced: replyMove.sandwiched.some((s) => s.pos === move.pos)
+        };
+        if (value < bestForOpponent - 0.001 || Math.abs(value - bestForOpponent) <= 0.001 && reply !== null && (candidate.caught > reply.caught || candidate.isCorner && !reply.isCorner)) {
+          bestForOpponent = value;
+          reply = candidate;
+        }
+      }
+      score = bestForOpponent;
+    }
+    const afterCounts = counts(after);
+    const mine = color === BLACK ? afterCounts.black : afterCounts.white;
+    const theirs = color === BLACK ? afterCounts.white : afterCounts.black;
+    const gameEnds = replies.length === 0 && legalMoves(after, color).length === 0;
+    return {
+      pos: move.pos,
+      sandwiched: move.sandwiched.length,
+      caught: resolution.caught,
+      escaped: resolution.escaped,
+      escapeDestinations: resolution.outcomes.filter((o) => o !== null),
+      directions: new Set(move.sandwiched.map((s) => `${s.dr},${s.dc}`)).size,
+      score,
+      rank: 0,
+      verdict: "ok",
+      isCorner: isCornerPos(move.pos),
+      isEdge: isEdgePos(move.pos),
+      nearEmptyCorner: nearEmptyCorner(board, move.pos),
+      opponentMoves: replies.length,
+      opponentPass: replies.length === 0 && !gameEnds,
+      gameEnds,
+      discDiff: mine - theirs,
+      reply
+    };
+  });
+  analysed.sort((a, b) => b.score - a.score);
+  const bestScore = analysed[0]?.score ?? 0;
+  analysed.forEach((advice, index) => {
+    advice.rank = index;
+    const gap = bestScore - advice.score;
+    if (index === 0)
+      advice.verdict = "best";
+    else if (advice.reply?.isCorner || (advice.reply?.caught ?? 0) >= 2 && gap >= 35 || gap >= 75)
+      advice.verdict = "caution";
+    else if (gap <= 18)
+      advice.verdict = "good";
+    else
+      advice.verdict = "ok";
+  });
+  return analysed;
+}
+function analyzeEscapes(board, s, options, escaping, mover, remaining) {
+  const analysed = options.map((dest) => {
+    const afterMine = applyEscape(board, s, dest, mover);
+    const resolution = resolveSandwiched(afterMine, remaining, mover);
+    const finalBoard = resolution.board;
+    return {
+      dest,
+      caughtRemaining: resolution.caught,
+      score: search(finalBoard, escaping, 2, -1 / 0, 1 / 0, escaping),
+      rank: 0,
+      isCorner: isCornerPos(dest),
+      isEdge: isEdgePos(dest),
+      nearEmptyCorner: nearEmptyCorner(board, dest),
+      mobility: legalMoves(finalBoard, escaping).length
+    };
+  });
+  analysed.sort((a, b) => b.score - a.score);
+  analysed.forEach((advice, index) => {
+    advice.rank = index;
+  });
+  return analysed;
+}
+// ---- エスケープ＆ターン（公開版）UI ----
+// No server, no storage: the game and the session record live only in
+// memory while this page is open, and reset on reload.
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const colorName = (color) => (color === BLACK ? "黒" : "白");
+const coordLabel = (pos) => `${rowOf(pos) + 1}行${colOf(pos) + 1}列`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
+const S = {
+  board: initialBoard(),
+  turn: BLACK,
+  settings: { mode: "cpu", difficulty: "normal", humanColor: BLACK },
+  stats: { cpu: { win: 0, loss: 0, draw: 0 }, twoPlayer: { black: 0, white: 0, draw: 0 } },
+  history: [],
+  finished: false,
+  resolving: false,
+  message: "あなたの番です",
+  lastPlaced: null,
+  popPos: null,
+  flying: null,
+  flipping: null,
+  choice: null,
+  highlight: null,
+  lastMove: null,
+  replaying: false,
+  coach: false,
+  selectedAdvicePos: null,
+  confirmReset: false,
+  overlay: null, // "settings" | "rules" | "tutorial" | null
+  draft: null,
+  tutorialStep: 0,
+  problemIndex: 0,
+  practice: null,
+};
+let generation = 0;
+let choiceResolver = null;
+let replayRestore = null;
+let cpuTimer = null;
+let resetTimer = null;
+
+const playerName = (color, s = S.settings) =>
+  s.mode === "cpu" ? (color === s.humanColor ? "あなた" : "CPU") : colorName(color);
+const turnMessage = (color, s = S.settings) =>
+  s.mode === "cpu" ? (color === s.humanColor ? "あなたの番です" : "CPUが考えています…") : `${colorName(color)}の番です`;
+const isHumanControlled = (color, s = S.settings) => s.mode === "2p" || color === s.humanColor;
+const humanTurn = () => !S.resolving && !S.finished && isHumanControlled(S.turn);
+
+function discHtml(color, opts = {}) {
+  const cls = ["disc", color === BLACK ? "black" : "white"];
+  if (opts.fill) cls.push("fill");
+  if (opts.ghost) cls.push("ghost");
+  if (opts.ring) cls.push("ring-gold");
+  if (opts.cls) cls.push(opts.cls);
+  const style = opts.style ? ` style="${opts.style}"` : "";
+  return `<span class="${cls.join(" ")}"${style}></span>`;
+}
+
+function escapeDiagramHtml() {
+  const cell = (inner, cls = "", bg = "#1e6b4a") =>
+    `<span class="cell ${cls}" style="background:${bg}">${inner}</span>`;
+  return `<figure class="diagram" aria-hidden="true">
+    <div class="row">${cell("")}${cell("↑", "arrow", "rgba(240,180,41,0.85)")}${cell("")}</div>
+    <div class="row">
+      ${cell(discHtml(BLACK, { fill: true }), "", "#2a8a5f")}
+      ${cell(discHtml(WHITE, { fill: true, ring: true }), "", "#2a8a5f")}
+      ${cell(discHtml(BLACK, { fill: true }), "", "#2a8a5f")}
+    </div>
+    <div class="row">${cell("")}${cell("↓", "arrow", "rgba(240,180,41,0.85)")}${cell("")}</div>
+    <figcaption>横に挟まれた白は、上下どちらかへ逃げます</figcaption>
+  </figure>`;
+}
+
+// Coach analysis, cached per position so re-renders stay cheap.
+let coachCache = { key: "", advice: [] };
+function coachAdvice() {
+  if (!S.coach || !humanTurn()) return [];
+  const key = S.board.join(",") + "|" + S.turn;
+  if (coachCache.key !== key) coachCache = { key, advice: analyzeMoves(S.board, S.turn) };
+  return coachCache.advice;
+}
+let escapeCache = { key: "", advice: [] };
+function escapeAdvice() {
+  if (!S.coach || !S.choice || !S.choice.awaitingHuman) return [];
+  const key = S.board.join(",") + "|" + S.choice.s.pos + "|" + S.choice.options.join(",");
+  if (escapeCache.key !== key) {
+    escapeCache = {
+      key,
+      advice: analyzeEscapes(S.board, S.choice.s, S.choice.options, S.choice.escaping, opponent(S.choice.escaping), S.choice.remaining || []),
+    };
+  }
+  return escapeCache.advice;
+}
+
+function render() {
+  renderScore();
+  renderBoard();
+  renderCoach();
+  renderControls();
+  renderOverlay();
+}
+
+function renderScore() {
+  const { black, white } = counts(S.board);
+  const chip = (color, count) => `
+    <span class="disc-wrap">${discHtml(color, { fill: true })}</span>
+    <span style="min-width:0">
+      <span class="who">${esc(playerName(color))}（${colorName(color)}）${!S.finished && S.turn === color ? "・番" : ""}</span>
+      <span class="num">${count}</span>
+    </span>`;
+  const chipBlack = document.getElementById("chip-black");
+  const chipWhite = document.getElementById("chip-white");
+  chipBlack.innerHTML = chip(BLACK, black);
+  chipWhite.innerHTML = chip(WHITE, white);
+  chipBlack.classList.toggle("active", !S.finished && S.turn === BLACK);
+  chipWhite.classList.toggle("active", !S.finished && S.turn === WHITE);
+  document.getElementById("move-no").textContent = S.finished ? "終了" : `${S.history.length + 1}手目`;
+  document.getElementById("mode-label").textContent =
+    S.settings.mode === "cpu"
+      ? { easy: "やさしい", normal: "ふつう", hard: "つよい" }[S.settings.difficulty]
+      : "2人対戦";
+  document.getElementById("message").textContent = S.message;
+  const st = S.stats;
+  document.getElementById("stats").innerHTML =
+    `このページでの成績　CPU対戦 ${st.cpu.win}勝${st.cpu.loss}敗${st.cpu.draw}分` +
+    `　／　2人対戦 黒${st.twoPlayer.black}勝・白${st.twoPlayer.white}勝・${st.twoPlayer.draw}分`;
+}
+
+function renderBoard() {
+  const moves = humanTurn() ? legalMoves(S.board, S.turn) : [];
+  const moveByPos = new Map(moves.map((m) => [m.pos, m]));
+  const advice = coachAdvice();
+  const best = advice[0] || null;
+  const caution = [...advice].reverse().find((a) => a.verdict === "caution" && a.pos !== (best && best.pos)) || null;
+  const shown = advice.slice(0, 3);
+  if (caution && !shown.some((a) => a.pos === caution.pos)) shown.push(caution);
+  const adviceByPos = new Map(shown.map((a) => [a.pos, a]));
+  const selected = advice.find((a) => a.pos === S.selectedAdvicePos) || best;
+  const escAdvice = escapeAdvice();
+
+  let html = '<div class="board-grid">';
+  for (let pos = 0; pos < 64; pos++) {
+    const r = rowOf(pos);
+    const c = colOf(pos);
+    const cell = S.board[pos];
+    const isLegal = moveByPos.has(pos);
+    const isEscapeDest = !!(S.choice && S.choice.options.includes(pos));
+    const isChoiceDisc = !!(S.choice && S.choice.s.pos === pos);
+    const hiIndex = S.highlight ? S.highlight.positions.indexOf(pos) : -1;
+    const hiState = hiIndex < 0 || !S.highlight ? null
+      : hiIndex < S.highlight.processed ? "done"
+      : hiIndex === S.highlight.current ? "current" : "pending";
+    const hideDisc = !!(S.flying && S.flying.from === pos);
+    const adv = adviceByPos.get(pos);
+    const isRecommended = !!adv && !!best && adv.pos === best.pos;
+    const isCaution = !!adv && adv.verdict === "caution";
+    const isSelectedAdvice = !!adv && !!selected && adv.pos === selected.pos;
+    const isRecommendedEscape = isEscapeDest && escAdvice.length > 0 && escAdvice[0].dest === pos;
+    const label = isEscapeDest
+      ? `逃げ先 ${r + 1}行${c + 1}列${isRecommendedEscape ? "（コーチのおすすめ）" : ""}`
+      : isLegal
+        ? `${r + 1}行${c + 1}列に置く${isRecommended ? "（コーチのおすすめ）" : isCaution ? "（コーチの注意手）" : ""}`
+        : `${r + 1}行${c + 1}列${cell === 0 ? " 空き" : cell === BLACK ? " 黒" : " 白"}`;
+
+    html += `<button type="button" class="sq" data-pos="${pos}" aria-label="${esc(label)}" style="background:${(r + c) % 2 === 0 ? "#2a8a5f" : "#1e6b4a"}">`;
+    if (isEscapeDest) html += '<span class="escape-pulse escape-target"></span>';
+    if (cell !== 0 && !hideDisc && !(S.flipping && S.flipping.pos === pos)) {
+      const cls = `${S.popPos === pos ? "disc-pop " : ""}${isChoiceDisc ? "disc-wiggle" : ""}`.trim();
+      html += discHtml(cell, { cls, ring: isChoiceDisc });
+    }
+    if (S.flipping && S.flipping.pos === pos) {
+      const dur = S.flipping.durationMs ? ` style="animation-duration:${S.flipping.durationMs}ms"` : "";
+      html += `<span class="flip-wrap"><span class="flip-inner disc-flip-inner"${dur}>` +
+        `<span class="flip-face">${discHtml(S.flipping.from, { fill: true })}</span>` +
+        `<span class="flip-face back">${discHtml(S.flipping.to, { fill: true })}</span></span></span>`;
+    }
+    if (cell === 0 && isLegal && !isEscapeDest) {
+      html += `<span class="legal-dot" style="background:${S.turn === BLACK ? "#111" : "#fff"}"></span>`;
+    }
+    if (cell === 0 && isEscapeDest && S.choice) {
+      html += `<span class="ghost-wrap">${discHtml(S.choice.escaping, { fill: true, ghost: true })}</span>`;
+    }
+    if (adv && cell === 0 && !isEscapeDest) {
+      const ringCls = isRecommended ? "gold-strong" : isCaution ? "caution" : isSelectedAdvice ? "white" : "white-dim";
+      html += `<span class="cell-ring ${ringCls}"><span class="badge tr${isCaution ? " caution" : ""}">${isRecommended ? "★" : isCaution ? "!" : adv.rank + 1}</span></span>`;
+    }
+    if (isRecommendedEscape) html += '<span class="badge tr escape-star">★</span>';
+    if (S.lastPlaced === pos && cell !== 0 && !isChoiceDisc) html += '<span class="last-dot"></span>';
+    if (hiState) {
+      const ringCls = hiState === "current" ? "gold-strong escape-pulse" : hiState === "pending" ? "gold" : "white-soft";
+      html += `<span class="cell-ring ${ringCls}"><span class="badge tl${hiState === "done" ? " done" : ""}">${hiState === "done" ? "✓" : hiIndex + 1}</span></span>`;
+    }
+    html += "</button>";
+  }
+  html += "</div>";
+
+  if (S.flying) {
+    const f = S.flying;
+    html += `<div class="flying" id="flying-disc" style="left:${colOf(f.from) * 12.5}%;top:${rowOf(f.from) * 12.5}%">` +
+      discHtml(f.color, { cls: "disc-hop", ring: true, style: `animation-duration:${f.durationMs || 480}ms` }) + "</div>";
+  }
+
+  if (S.finished && !S.replaying) {
+    const { black, white } = counts(S.board);
+    const winner = black > white ? BLACK : white > black ? WHITE : 0;
+    const resultText = winner === 0 ? "引き分けです"
+      : S.settings.mode === "cpu"
+        ? winner === S.settings.humanColor ? "あなたの勝ちです！" : "CPUの勝ちです"
+        : `${colorName(winner)}の勝ちです！`;
+    html += `<div class="finished-veil"><p class="result">${resultText}</p>` +
+      `<p class="final-score">黒 ${black} — 白 ${white}</p>` +
+      `<button type="button" data-action="again">もう一局</button></div>`;
+  }
+
+  document.getElementById("board-inner").innerHTML = html;
+  if (S.popPos !== null) S.popPos = null;
+
+  if (S.flying) {
+    const el = document.getElementById("flying-disc");
+    const f = S.flying;
+    const dx = (colOf(f.to) - colOf(f.from)) * 100;
+    const dy = (rowOf(f.to) - rowOf(f.from)) * 100;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!el.isConnected) return;
+      el.style.transition = `transform ${f.durationMs || 480}ms cubic-bezier(0.3, 0.7, 0.4, 1)`;
+      el.style.transform = `translate(${dx}%, ${dy}%)`;
+    }));
+  }
+}
+
+function adviceReasons(advice, best, selfName, opponentName) {
+  const good = [];
+  const warn = [];
+  const reply = advice.reply;
+  if (reply && reply.isCorner) {
+    warn.push(`次に${opponentName}に角の${coordLabel(reply.pos)}を取られます。角のコマは挟めないので、最後まで残ってしまいます。`);
+  }
+  if (reply && reply.caught > 0) {
+    warn.push(`次に${opponentName}が${coordLabel(reply.pos)}に打つと、${selfName}のコマが${reply.caught}個捕まります${reply.catchesPlaced ? "（今置くコマも含まれます）" : ""}。`);
+  }
+  if (advice.isCorner) {
+    good.push("角は挟まれることがないので、最後まで残る確定したコマになります。辺に沿った挟み方の支点にもなります。");
+  }
+  if (advice.caught > 0) {
+    good.push(advice.caught === advice.sandwiched
+      ? `挟んだ${advice.sandwiched}個すべてに逃げ場がなく、捕まえられます。相手のコマが自分の色に変わるので、差が一気に開きます。`
+      : `挟んだ${advice.sandwiched}個のうち、少なくとも${advice.caught}個は逃げ場がなく捕まえられます。`);
+  } else {
+    warn.push(`挟んだ${advice.sandwiched}個は全部逃げられるので、${opponentName}のコマは減りません。`);
+  }
+  if (advice.directions >= 2) {
+    good.push(`${advice.directions}方向から同時に挟むので、逃げ先が競合しやすくなります。`);
+  }
+  const cornerEscape = advice.escapeDestinations.find((d) => isCornerPos(d));
+  if (cornerEscape !== undefined) {
+    warn.push(`逃げた${opponentName}のコマが角の${coordLabel(cornerEscape)}に入ってしまいます。`);
+  }
+  if (advice.gameEnds) {
+    if (advice.discDiff > 0) good.push(`この手で対局が終わり、${advice.discDiff}個差で勝ちます。`);
+    else if (advice.discDiff < 0) warn.push(`この手で対局が終わり、${-advice.discDiff}個差で負けます。`);
+    else warn.push("この手で対局が終わり、引き分けになります。");
+  } else if (advice.opponentPass) {
+    good.push(`${opponentName}は次に置ける場所がなくパスします。続けて打てるので主導権を取れます。`);
+  } else if (advice.opponentMoves <= 2) {
+    good.push(`${opponentName}の置ける場所を${advice.opponentMoves}か所に絞れます。`);
+  }
+  if (reply && reply.caught === 0 && !reply.isCorner) {
+    good.push(`${opponentName}の最善の応手（${coordLabel(reply.pos)}）でも、${selfName}のコマは捕まりません。`);
+  }
+  if (advice.nearEmptyCorner && !(reply && reply.isCorner)) {
+    warn.push(`空いている角の隣なので、${opponentName}に角を取られるきっかけになりやすい場所です。`);
+  }
+  if (advice.isEdge && !advice.isCorner) {
+    warn.push("辺に沿って挟まれると逃げ方向が内側だけになるので、置いたコマ自体は捕まりやすい場所です。");
+  }
+  if (best && advice.pos !== best.pos && best.score - advice.score >= 35) {
+    warn.push("おすすめ手と比べると、相手の応手後の形がかなり悪くなります。");
+  }
+  if (good.length === 0 && advice.verdict === "best") {
+    good.push("相手の応手まで読んでも、候補の中で一番盤面が良くなります。");
+  }
+  return { good, warn };
+}
+
+function escapeReason(advice, all) {
+  if (advice.isCorner) return "角に入れば、もう挟まれることはありません。";
+  if (advice.caughtRemaining > 0)
+    return `この先は次に逃げる味方のコマの逃げ場を塞ぎ、${advice.caughtRemaining}個捕まってしまいます。`;
+  if (all.some((a) => a.dest !== advice.dest && a.caughtRemaining > 0))
+    return "味方のコマの逃げ場を塞ぎません。";
+  if (advice.nearEmptyCorner)
+    return "空いている角の隣で、相手に角を取られるきっかけになりやすい場所です。";
+  if (advice.isEdge)
+    return "辺は、辺に沿って挟まれたときの逃げ方向が内側だけになります。";
+  return `逃げた後、自分の置ける場所が${advice.mobility}か所あります。`;
+}
+
+function renderCoach() {
+  const root = document.getElementById("coach");
+  if (!S.coach) {
+    root.innerHTML = `<section class="coach coach-off" aria-label="コーチモード">
+      <p><strong>コーチモード</strong><span class="dim">　次の一手を助言します</span></p>
+      <button type="button" class="btn-small" data-action="coach-on" aria-pressed="false">オンにする</button>
+    </section>`;
+    return;
+  }
+  const selfName = playerName(S.turn);
+  const opponentName = playerName(opponent(S.turn));
+  let body = "";
+  const escAdvice = escapeAdvice();
+  if (S.choice && S.choice.awaitingHuman && escAdvice.length > 0) {
+    body = `<div class="coach-body"><p>逃げ先のおすすめは★のマスです。</p>` +
+      escAdvice.map((a) => `<button type="button" class="escape-option${a.rank === 0 ? " best" : ""}" data-action="choose-escape" data-pos="${a.dest}">
+        ${a.rank === 0 ? "★ " : ""}${coordLabel(a.dest)}へ逃げる
+        <span class="reason">${esc(escapeReason(a, escAdvice))}</span></button>`).join("") +
+      `</div>`;
+  } else if (S.finished) {
+    body = `<div class="coach-body"><p class="dim">対局が終わりました。</p></div>`;
+  } else {
+    const advice = coachAdvice();
+    const best = advice[0] || null;
+    const selected = advice.find((a) => a.pos === S.selectedAdvicePos) || best;
+    if (!humanTurn() || !selected || !best) {
+      body = `<div class="coach-body"><p class="dim">${S.resolving
+        ? "手の結果を見ています…"
+        : S.settings.mode === "cpu"
+          ? "CPUの手番です。あなたの番になったらアドバイスします。"
+          : "次の手番でアドバイスします。"}</p></div>`;
+    } else {
+      const caution = [...advice].reverse().find((a) => a.verdict === "caution" && a.pos !== best.pos) || null;
+      const shown = advice.slice(0, 3);
+      if (caution && !shown.some((a) => a.pos === caution.pos)) shown.push(caution);
+      const { good, warn } = adviceReasons(selected, best, selfName, opponentName);
+      const bullets = [
+        ...warn.map((text) => ({ text, kind: "warn" })),
+        ...good.map((text) => ({ text, kind: "good" })),
+      ].slice(0, 5);
+      const verdictText = shown.length === 1 && selected.verdict === "best"
+        ? "置ける場所はここだけです"
+        : { best: "おすすめの手です", good: "良い候補です", ok: "悪くはありませんが、もっと良い手があります", caution: "注意したい手です" }[selected.verdict];
+      body = `<div class="coach-body">
+        <div class="advice-chips" role="group" aria-label="コーチの候補手">
+          ${shown.map((a) => `<button type="button" class="advice-chip${a.pos === selected.pos ? " selected" : ""}${a.verdict === "caution" ? " caution" : ""}"
+            data-action="select-advice" data-pos="${a.pos}" aria-pressed="${a.pos === selected.pos}">${
+            a.verdict === "best" ? "★おすすめ " : caution && a.pos === caution.pos ? "!注意 " : `候補${a.rank + 1} `}${coordLabel(a.pos)}</button>`).join("")}
+        </div>
+        <div class="advice-detail">
+          <p class="verdict">${coordLabel(selected.pos)}：${verdictText}</p>
+          <p>${selected.sandwiched}個挟み、${selected.caught}個捕まえて、${selected.escaped}個逃がします${
+            selected.escapeDestinations.length > 0 ? `（逃げ先：${selected.escapeDestinations.map(coordLabel).join("、")}）` : ""}。</p>
+          <ul>${bullets.map((b) => `<li><span aria-hidden="true">${b.kind === "warn" ? "⚠" : "◎"}</span><span>${esc(b.text)}</span></li>`).join("")}</ul>
+          <p class="note">逃げ先と相手の応手は、相手が一番うまく打った場合の読みです。</p>
+        </div>
+        <button type="button" class="btn-wide" data-action="play-advice" data-pos="${selected.pos}">${coordLabel(selected.pos)}に打つ</button>
+      </div>`;
+    }
+  }
+  root.innerHTML = `<section class="coach" aria-label="コーチモード">
+    <div class="coach-head">
+      <p>コーチ${S.settings.mode === "2p" && humanTurn() ? `（${esc(selfName)}へのアドバイス）` : ""}</p>
+      <button type="button" class="btn-small plain" data-action="coach-off" aria-pressed="true">オフにする</button>
+    </div>${body}</section>`;
+}
+
+function canUndo() {
+  return !S.resolving && (S.settings.mode === "2p"
+    ? S.history.length > 0
+    : S.history.some((s) => s.turn === S.settings.humanColor));
+}
+
+function renderControls() {
+  const root = document.getElementById("controls");
+  root.innerHTML = `
+    <button type="button" class="ctl" data-action="undo" ${canUndo() ? "" : "disabled"}>待った</button>
+    ${S.confirmReset
+      ? `<button type="button" class="ctl danger" data-action="reset-confirm">本当に最初から？</button>`
+      : `<button type="button" class="ctl" data-action="reset">最初から</button>`}
+    <button type="button" class="ctl" data-action="open-settings">対局設定</button>
+    <button type="button" class="ctl" data-action="open-rules">ルール</button>
+    <button type="button" class="ctl" data-action="open-tutorial">チュートリアル</button>
+    ${S.replaying
+      ? `<button type="button" class="ctl danger" data-action="stop-replay">再生を止める</button>`
+      : `<button type="button" class="ctl" data-action="replay" ${!S.lastMove || S.resolving ? "disabled" : ""}>今の一手をスロー再生</button>`}`;
+}
+
+const P = (r, c) => r * 8 + c;
+function boardFrom(black, white) {
+  const board = new Array(64).fill(0);
+  for (const [r, c] of black) board[P(r, c)] = BLACK;
+  for (const [r, c] of white) board[P(r, c)] = WHITE;
+  return board;
+}
+
+function miniBoardHtml({ board, rows = [0, 7], cols = [0, 7], rings = {}, marks = {}, legal = [], practice = false, caption = "" }) {
+  const colCount = cols[1] - cols[0] + 1;
+  let cells = "";
+  for (let r = rows[0]; r <= rows[1]; r++) {
+    for (let c = cols[0]; c <= cols[1]; c++) {
+      const pos = P(r, c);
+      const cell = board[pos] || 0;
+      const ring = rings[pos];
+      const mark = marks[pos];
+      const isLegal = legal.includes(pos);
+      let inner = "";
+      if (cell !== 0) inner += `<span class="disc-wrap">${discHtml(cell, { fill: true })}</span>`;
+      if (cell === 0 && isLegal && !mark) inner += '<span class="legal-dot" style="background:#111"></span>';
+      if (cell === 0 && mark) inner += `<span class="mark">${esc(mark)}</span>`;
+      if (ring) {
+        const ringCls = ring === "star" ? "gold-strong" : ring === "caution" ? "caution" : "white-dim";
+        inner += `<span class="cell-ring ${ringCls}"><span class="badge tr${ring === "caution" ? " caution" : ""}">${ring === "star" ? "★" : ring === "caution" ? "!" : "逃"}</span></span>`;
+      }
+      const bg = (r + c) % 2 === 0 ? "#2a8a5f" : "#1e6b4a";
+      cells += practice
+        ? `<button type="button" class="mini-sq" data-action="practice-cell" data-pos="${pos}" aria-label="練習盤面 ${coordLabel(pos)}${isLegal ? "に置く" : ""}" style="background:${bg}">${inner}</button>`
+        : `<span class="mini-sq" aria-hidden="true" style="background:${bg}">${inner}</span>`;
+    }
+  }
+  return `<figure class="mini"><div class="mini-frame"><div class="mini-grid" style="grid-template-columns:repeat(${colCount},minmax(0,1fr))">${cells}</div></div>${
+    caption ? `<figcaption>${esc(caption)}</figcaption>` : ""}</figure>`;
+}
+
+const PRACTICE_PROBLEMS = [
+  {
+    title: "壁際で捕まえる",
+    question: "黒の番です。白のコマを捕まえられる手はどれでしょう？",
+    board: boardFrom([[0, 4], [1, 3], [1, 2], [6, 5]], [[0, 3], [1, 1], [6, 6]]),
+    correct: [P(0, 2)],
+    hint: "上の辺にいる白に注目してください。横に挟まれたときの逃げ方向は上下ですが、上は盤の外です。",
+    success: "上の辺の白は、横に挟まれると下へしか逃げられません。その下が黒で塞がれているので、逃げ場がなく捕まりました。",
+    wrong: "その手では白が逃げてしまい、コマは減りません。逃げ場が塞がれている白を探してみてください。",
+  },
+  {
+    title: "2方向から同時に挟む",
+    question: "黒の番です。2個の白を同時に挟んで、逃げ先を取り合わせる手はどれでしょう？",
+    board: boardFrom([[3, 5], [5, 3], [2, 4], [4, 2], [6, 5], [1, 2]], [[3, 4], [4, 3], [6, 6], [1, 1]]),
+    correct: [P(3, 3), P(4, 4)],
+    hint: "中央の白2個は、それぞれ逃げ先が1か所ずつ塞がれていて、残りの逃げ先が同じマスです。",
+    success: "2個の白の逃げ先が競合・封鎖されるので、捕まえられるコマが出ました。同時に挟むと、逃げ先を取り合って逃げ切れないコマが生まれます。",
+    wrong: "その手では白が1個逃げるだけです。中央で2方向から挟める場所を探してみてください。",
+  },
+  {
+    title: "捕まえるより角",
+    question: "黒の番です。捕まえられる手もありますが、もっと価値の高い手があります。どれでしょう？",
+    board: boardFrom([[0, 2], [7, 4], [6, 3], [4, 4]], [[0, 1], [7, 3], [3, 4]]),
+    correct: [P(0, 0)],
+    hint: "盤の四隅のうち、置ける場所が1つあります。角のコマは二度と挟まれません。",
+    success: "角のコマは挟まれることがないので最後まで残り、辺に沿った挟み方の支点にもなります。白は逃げましたが、それでも1個捕まえるより価値が高い手です。",
+    wrong: "悪くない手ですが、もっと価値の高い場所があります。盤の隅を見てみてください。",
+  },
+  {
+    title: "相手に角を渡さない",
+    question: "黒の番です。次の白の手で角を取られてしまう手を避けて、打ってみてください。",
+    board: boardFrom([[2, 1], [5, 6], [4, 5]], [[0, 2], [1, 1], [5, 5]]),
+    correct: [P(5, 4), P(6, 5)],
+    hint: "左上の角の隣に打つと、その黒を白が挟んで角に入れてしまいます。",
+    success: "その手なら白は角に入れません。打つ前に「相手は次にどこへ打てるか」を読むことが大切です。",
+    wrong: "その手は白に角を渡してしまいます。打った黒を白が挟める形になっていないか見てみてください。",
+  },
+];
+
+const TUTORIAL_TITLES = [
+  "勝ち方の全体像",
+  "逃げ場を塞いで捕まえる",
+  "複数方向から同時に挟む",
+  "角・辺・角の隣",
+  "自分の逃げ場と相手の応手",
+  "練習問題",
+  "まとめ",
+];
+
+function practiceHtml() {
+  const problem = PRACTICE_PROBLEMS[S.problemIndex];
+  const pr = S.practice || { solved: false, feedback: "", showHint: false, resultBoard: null, chosen: null };
+  const legal = legalMoves(problem.board, BLACK).map((m) => m.pos);
+  return `<div>
+    <p style="margin:0"><strong>練習${S.problemIndex + 1}／${PRACTICE_PROBLEMS.length}：${esc(problem.title)}</strong></p>
+    <p>${esc(problem.question)}</p>
+    ${pr.feedback ? `<p class="feedback${pr.solved ? " solved" : ""}" role="status">${pr.solved ? "正解です。" : ""}${esc(pr.feedback)}</p>` : ""}
+    ${pr.showHint && !pr.solved ? `<p class="feedback">ヒント：${esc(problem.hint)}</p>` : ""}
+    <div class="practice-actions">
+      ${!pr.solved ? `<button type="button" class="nav-btn" data-action="practice-hint">ヒント</button>` : ""}
+      ${pr.solved ? `<button type="button" class="nav-btn primary" data-action="practice-next">${S.problemIndex + 1 < PRACTICE_PROBLEMS.length ? "次の練習へ" : "練習を終える"}</button>` : ""}
+    </div>
+    <div style="margin-top:0.5rem">${miniBoardHtml({
+      board: pr.resultBoard || problem.board,
+      legal: pr.solved ? [] : legal,
+      rings: pr.chosen !== null ? { [pr.chosen]: pr.solved ? "star" : "caution" } : {},
+      practice: true,
+      caption: pr.solved ? "打った後の盤面です" : "黒の番です。点のあるマスに打てます",
+    })}</div>
+    <button type="button" class="link-btn" data-action="practice-skip">練習を飛ばす</button>
+  </div>`;
+}
+
+function tutorialStepHtml(step) {
+  if (step === 0) return `
+    <p>このゲームで一番大切なのは、<strong>挟んでも相手のコマは減らない</strong>ことです。挟まれたコマは逃げるだけで、色は変わりません。</p>
+    <div class="mini-pair">
+      ${miniBoardHtml({ board: boardFrom([[2, 2], [2, 4]], [[2, 3]]), rows: [1, 3], cols: [2, 4], marks: { [P(1, 3)]: "↑", [P(3, 3)]: "↓" }, caption: "逃げ場があれば、ただ逃げるだけ" })}
+      ${miniBoardHtml({ board: boardFrom([[0, 2], [0, 4], [1, 3]], [[0, 3]]), rows: [0, 1], cols: [2, 4], rings: { [P(0, 3)]: "caution" }, caption: "逃げ場がなければ捕まって裏返る" })}
+    </div>
+    <ul>
+      <li>逃がすだけの手は、自分のコマが1個増えるだけ。1個捕まえると、置いた分と裏返った分で差が3開きます。</li>
+      <li>だから勝ち筋は、相手を壁際・隅・コマに囲まれた場所へ追い込み、<strong>逃げ場をなくしてから挟む</strong>ことです。</li>
+      <li>逃げたコマのいたマスは空きます。たくさん挟んで全部逃がすと、空きマスが増えて相手の打てる場所も増えることがあります。「多く挟む＝良い手」とは限りません。</li>
+    </ul>`;
+  if (step === 1) return `
+    <p>捕まえるには、挟む列に垂直な2方向の逃げ先を両方塞ぎます。壁際のコマは片側が盤の外なので、塞ぐのは残り1方向だけです。</p>
+    ${miniBoardHtml({ board: boardFrom([[0, 4], [1, 3]], [[0, 3]]), rows: [0, 2], cols: [1, 5], rings: { [P(0, 2)]: "star" }, caption: "★に打つと、上の辺の白は下へも逃げられず捕まる" })}
+    <ul>
+      <li>すぐ挟まず、先に逃げ先を塞ぐ「準備の手」を打つと、次に確実に捕まえられます。</li>
+      <li>逃げ先を塞ぐのは自分のコマでなくても構いません。相手のコマや盤の端も壁になります。</li>
+      <li>ただし、塞ぐために置いた自分のコマが、自分の別のコマの逃げ場を塞いでしまうこともあります。両方を見ましょう。</li>
+    </ul>`;
+  if (step === 2) return `
+    <p>複数のコマを同時に挟むと、逃げ先を取り合って捕まえられることがあります。挟まれたコマは番号の順に1つずつ逃げるので、先に逃げたコマが後のコマの逃げ場を塞ぐのです。</p>
+    ${miniBoardHtml({ board: boardFrom([[3, 5], [5, 3], [2, 4], [4, 2]], [[3, 4], [4, 3]]), rows: [2, 5], cols: [2, 5], rings: { [P(3, 3)]: "star", [P(4, 4)]: "escape" }, caption: "★に打つと白2個の逃げ先が「逃」の1マスだけになり、1個捕まる" })}
+    <ul>
+      <li>2方向以上から同時に挟む手は、逃げ先が競合しやすく強い手になりやすいです。</li>
+      <li>逆に、逃げた先が角や良い場所だったり、空いたマスを相手に使われたりすると、たくさん挟んでも損をすることがあります。</li>
+      <li>「何個挟めるか」ではなく「何個捕まえられるか、逃げた先はどこか」で手を比べましょう。</li>
+    </ul>`;
+  if (step === 3) return `
+    ${miniBoardHtml({ board: boardFrom([], []), rows: [0, 2], cols: [0, 2], rings: { [P(0, 0)]: "star", [P(0, 1)]: "caution", [P(1, 0)]: "caution", [P(1, 1)]: "caution" }, caption: "★角は確定。!角の隣は相手に角を渡すきっかけになりやすい" })}
+    <ul>
+      <li><strong>角</strong>のコマは挟まれることがないので最後まで残ります。辺に沿って挟むときの支点にもなる、一番価値の高いマスです。</li>
+      <li><strong>辺</strong>のコマは、辺に沿って挟まれると逃げ方向が内側だけになります。辺の相手を捕まえやすい反面、自分の辺のコマも捕まりやすい場所です。</li>
+      <li><strong>角の隣</strong>に打つと、そのコマを相手が挟んで角に入れてしまうことがあります。絶対にダメではありませんが、打つ前に「相手は次に角へ打てるか」を確かめましょう。</li>
+    </ul>`;
+  if (step === 4) return `
+    ${miniBoardHtml({ board: boardFrom([[2, 1]], [[0, 2], [1, 1]]), rows: [0, 2], cols: [0, 3], rings: { [P(0, 1)]: "caution", [P(0, 0)]: "star" }, caption: "黒が!に打つと、白がその黒を挟んで角★に入れる" })}
+    <ul>
+      <li>自分のコマも、挟まれたときの逃げ先（挟まれる列に垂直な隣）が空いているか見ておきましょう。自分のコマで囲みすぎると、自分のコマが捕まります。</li>
+      <li>逃げ先を選ぶときは、角へ逃げるのが最強です。味方のコマの逃げ場を塞がないこと、辺や角の隣を避けることも大切です。</li>
+      <li>良い手かどうかは、相手の次の手まで読んで決まります。自分のコマが捕まる応手や、角を取られる応手がないか確かめましょう。相手の置ける場所を絞ってパスさせられれば、続けて打てます。</li>
+      <li>終盤は空きマスが少なく、逃げ場が塞がれていることが多いので捕まりやすくなります。終盤ほど「何個捕まえられるか」とコマ数を数えましょう。</li>
+    </ul>`;
+  if (step === 5) return practiceHtml();
+  return `
+    <p>打つ前に、この順番で見ると良い手が選びやすくなります。</p>
+    <ol>
+      <li>角に打てるか。打てるならたいてい最優先です。</li>
+      <li>逃げ場のない相手コマを捕まえられるか。壁際と、逃げ先が塞がれたコマを探します。</li>
+      <li>複数方向から同時に挟んで、逃げ先を競合させられるか。</li>
+      <li>相手の次の手で、自分のコマが捕まったり角を取られたりしないか。</li>
+      <li>自分のコマの逃げ場を塞いでいないか。相手の置ける場所を絞れているか。</li>
+    </ol>
+    <p>対局中に迷ったら、コーチモードをオンにしてください。おすすめの手と注意したい手を盤面に示し、相手の応手まで読んだ理由を説明します。</p>
+    <button type="button" class="btn-wide" data-action="tutorial-coach">コーチモードをオンにして対局へ</button>`;
+}
+
+function segmentedHtml(name, options, value) {
+  return `<div class="segmented" role="group">${options.map(([v, label]) =>
+    `<button type="button" data-action="draft" data-name="${name}" data-value="${v}" aria-pressed="${String(value) === String(v)}">${label}</button>`).join("")}</div>`;
+}
+
+function renderOverlay() {
+  const root = document.getElementById("overlay-root");
+  if (!S.overlay) { root.innerHTML = ""; return; }
+  let title = "";
+  let body = "";
+  let wide = false;
+  if (S.overlay === "settings") {
+    title = "対局設定";
+    const d = S.draft || S.settings;
+    body = `<div class="setting-row"><p>対戦相手</p>${segmentedHtml("mode", [["cpu", "CPU対戦"], ["2p", "2人対戦"]], d.mode)}</div>
+      ${d.mode === "cpu" ? `
+      <div class="setting-row"><p>CPUの強さ</p>${segmentedHtml("difficulty", [["easy", "やさしい"], ["normal", "ふつう"], ["hard", "つよい"]], d.difficulty)}</div>
+      <div class="setting-row"><p>あなたの手番</p>${segmentedHtml("humanColor", [[String(BLACK), "先手（黒）"], [String(WHITE), "後手（白）"]], d.humanColor)}</div>` : ""}
+      <button type="button" class="btn-wide" data-action="apply-settings">この設定で新しい対局</button>
+      <p class="note-center">設定を変えると、今の対局は終わって最初からになります。</p>`;
+  } else if (S.overlay === "rules") {
+    title = "エスケープ＆ターンのルール";
+    body = `<div class="prose">
+      <p>置き方はオセロと同じです。相手のコマを1つ以上挟める空きマスにだけ置けます。違うのは、<strong>挟まれたコマは裏返らず、飛び出して逃げる</strong>ことです。</p>
+      <div style="display:flex;justify-content:center;padding:0.25rem 0">${escapeDiagramHtml()}</div>
+      <ul>
+        <li>挟まれたコマは、挟まれた列に対して<strong>垂直方向</strong>の隣の空きマスへ逃げます。横に挟まれたら上下、縦に挟まれたら左右、斜めに挟まれたらその列に垂直な2方向です。</li>
+        <li>両方向とも空いていたら、<strong>逃げる側</strong>が逃げ先を選びます（光っているマスをタップ）。</li>
+        <li>逃げ場がなければ、そのコマは<strong>捕まって裏返ります</strong>。</li>
+        <li>複数挟んだときは1つずつ順に逃げます。逃げた先でまた挟まれる形になっても、その手では連鎖しません。</li>
+        <li>置ける場所がなければパス。両者とも置けなくなったら終了し、盤上のコマが多い方の勝ちです。</li>
+        <li>着手すると、その手で挟まれたコマが最初に全部、番号つきで光ります。番号の順に逃げる／捕まるので、途中で裏返るコマも最初から分かります。終わったコマには✓が付きます。</li>
+        <li>「今の一手をスロー再生」を押すと、直前の一手だけをゆっくり再生して確かめられます。再生が終わるか「再生を止める」を押すと、現在の盤面に戻ります。</li>
+      </ul>
+      <p class="tip"><strong>コツ：</strong>隅のコマは挟むことができないので安全です。相手を壁際や隅の近くへ追い込み、逃げ先を塞いでから挟むと捕まえられます。逆に、自分のコマの逃げ道が塞がれていないかも見ておきましょう。</p>
+      <button type="button" class="btn-wide" data-action="rules-to-tutorial">勝ち方チュートリアルを見る</button>
+    </div>`;
+  } else if (S.overlay === "tutorial") {
+    title = "勝ち方チュートリアル";
+    wide = true;
+    const step = S.tutorialStep;
+    body = `<p class="tutorial-step-no">${step + 1}／${TUTORIAL_TITLES.length}</p>
+      <h3 class="tutorial-title">${esc(TUTORIAL_TITLES[step])}</h3>
+      <div class="prose" style="margin-top:0.5rem">${tutorialStepHtml(step)}</div>
+      <div class="tutorial-nav">
+        <button type="button" class="nav-btn" data-action="tutorial-prev" ${step === 0 ? "disabled" : ""}>戻る</button>
+        <div class="dots" aria-hidden="true">${TUTORIAL_TITLES.map((_, i) => `<span class="dot${i === step ? " on" : ""}"></span>`).join("")}</div>
+        ${step < TUTORIAL_TITLES.length - 1
+          ? `<button type="button" class="nav-btn primary" data-action="tutorial-next">次へ</button>`
+          : `<button type="button" class="nav-btn primary" data-action="close-overlay">閉じる</button>`}
+      </div>`;
+  }
+  root.innerHTML = `<div class="overlay" data-action="overlay-backdrop" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet${wide ? " wide" : ""}" id="sheet">
+      <div class="sheet-head"><h2>${esc(title)}</h2>
+      <button type="button" class="close-btn" data-action="close-overlay" aria-label="閉じる">✕</button></div>
+      ${body}
+    </div></div>`;
+}
+
+function recordResult(prev, settings, black, white) {
+  if (settings.mode === "cpu") {
+    const human = settings.humanColor === BLACK ? black : white;
+    const cpu = settings.humanColor === BLACK ? white : black;
+    return { ...prev, cpu: {
+      win: prev.cpu.win + (human > cpu ? 1 : 0),
+      loss: prev.cpu.loss + (human < cpu ? 1 : 0),
+      draw: prev.cpu.draw + (human === cpu ? 1 : 0),
+    } };
+  }
+  return { ...prev, twoPlayer: {
+    black: prev.twoPlayer.black + (black > white ? 1 : 0),
+    white: prev.twoPlayer.white + (white > black ? 1 : 0),
+    draw: prev.twoPlayer.draw + (black === white ? 1 : 0),
+  } };
+}
+
+async function playMove(startBoard, move, mover, ctx, gen) {
+  const stale = () => generation !== gen;
+  S.resolving = true;
+  S.selectedAdvicePos = null;
+  S.lastPlaced = move.pos;
+  S.popPos = move.pos;
+  let current = startBoard.slice();
+  current[move.pos] = mover;
+  S.board = current;
+  // Show every sandwiched disc up front, numbered in resolution order.
+  S.highlight = { positions: move.sandwiched.map((s) => s.pos), processed: 0, current: null };
+  const placedBy = ctx.settings.mode === "cpu" && mover !== ctx.settings.humanColor ? "CPU" : colorName(mover);
+  S.message = `${placedBy}が置きました。挟まれた${colorName(opponent(mover))}は${move.sandwiched.length}個です`;
+  render();
+  await sleep(900);
+  if (stale()) return;
+
+  const escaping = opponent(mover);
+  const outcomes = [];
+  for (let i = 0; i < move.sandwiched.length; i++) {
+    const s = move.sandwiched[i];
+    const step = `（${i + 1}/${move.sandwiched.length}個目）`;
+    S.highlight = { ...S.highlight, current: i };
+    const options = escapeOptions(current, s);
+    if (options.length === 0) {
+      outcomes.push(null);
+      S.message = `${step}逃げ場がありません。捕まりました！`;
+      S.flipping = { pos: s.pos, from: escaping, to: mover };
+      render();
+      await sleep(560);
+      if (stale()) return;
+      current = applyEscape(current, s, null, mover);
+      S.board = current;
+      S.flipping = null;
+      render();
+      await sleep(200);
+    } else {
+      let dest;
+      if (options.length === 1) {
+        dest = options[0];
+        S.choice = { s, options, escaping, awaitingHuman: false };
+        S.message = `${step}${colorName(escaping)}のコマが逃げます`;
+        render();
+        await sleep(340);
+        if (stale()) return;
+      } else if (isHumanControlled(escaping, ctx.settings)) {
+        S.choice = { s, options, escaping, awaitingHuman: true, remaining: move.sandwiched.slice(i + 1) };
+        S.message = ctx.settings.mode === "cpu"
+          ? `${step}あなたのコマが挟まれました。逃げ先を選んでください`
+          : `${step}${colorName(escaping)}のコマが挟まれました。逃げ先を選んでください`;
+        render();
+        dest = await new Promise((resolve) => { choiceResolver = resolve; });
+        choiceResolver = null;
+        if (stale()) return;
+      } else {
+        S.choice = { s, options, escaping, awaitingHuman: false };
+        S.message = `${step}CPUのコマが逃げ先を選んでいます…`;
+        render();
+        await sleep(520);
+        if (stale()) return;
+        dest = chooseCpuEscape(current, s, options, escaping, mover, move.sandwiched.slice(i + 1), ctx.settings.difficulty);
+      }
+      outcomes.push(dest);
+      S.choice = null;
+      S.flying = { from: s.pos, to: dest, color: escaping };
+      render();
+      await sleep(500);
+      if (stale()) return;
+      current = applyEscape(current, s, dest, mover);
+      S.board = current;
+      S.flying = null;
+      render();
+      await sleep(140);
+    }
+    if (stale()) return;
+    S.highlight = { ...S.highlight, processed: i + 1, current: null };
+    render();
+  }
+  S.highlight = null;
+  S.lastMove = { startBoard, mover, pos: move.pos, sandwiched: move.sandwiched, outcomes };
+
+  const next = opponent(mover);
+  const nextMoves = legalMoves(current, next);
+  const moverMoves = legalMoves(current, mover);
+  const newHistory = [...ctx.history, { board: startBoard, turn: mover, stats: ctx.stats }];
+  let newTurn = next;
+  let newFinished = false;
+  let newStats = ctx.stats;
+  let msg;
+  if (nextMoves.length === 0 && moverMoves.length === 0) {
+    newFinished = true;
+    const { black, white } = counts(current);
+    newStats = recordResult(ctx.stats, ctx.settings, black, white);
+    msg = "対局終了";
+  } else if (nextMoves.length === 0) {
+    newTurn = mover;
+    msg = `${playerName(next, ctx.settings)}は置ける場所がないのでパスです。${turnMessage(mover, ctx.settings)}`;
+  } else {
+    msg = turnMessage(next, ctx.settings);
+  }
+  S.board = current;
+  S.turn = newTurn;
+  S.history = newHistory;
+  S.stats = newStats;
+  S.finished = newFinished;
+  S.message = msg;
+  S.resolving = false;
+  S.selectedAdvicePos = null;
+  render();
+  scheduleCpu();
+}
+
+function finishReplay() {
+  if (replayRestore) {
+    S.board = replayRestore.board;
+    S.message = replayRestore.message;
+    S.lastPlaced = replayRestore.lastPlaced;
+  }
+  replayRestore = null;
+  S.highlight = null;
+  S.choice = null;
+  S.flying = null;
+  S.flipping = null;
+  S.replaying = false;
+  S.resolving = false;
+  render();
+  scheduleCpu();
+}
+
+function stopReplay() {
+  generation += 1;
+  finishReplay();
+}
+
+async function replayLastMove() {
+  if (!S.lastMove || S.resolving || S.replaying) return;
+  const record = S.lastMove;
+  const gen = generation;
+  const stale = () => generation !== gen;
+  replayRestore = { board: S.board, message: S.message, lastPlaced: S.lastPlaced };
+  S.replaying = true;
+  S.resolving = true;
+  S.choice = null;
+  S.flying = null;
+  S.flipping = null;
+  const escaping = opponent(record.mover);
+  S.board = record.startBoard;
+  S.lastPlaced = null;
+  S.highlight = null;
+  S.message = `スロー再生：${colorName(record.mover)}が置く前の盤面です`;
+  render();
+  await sleep(1200);
+  if (stale()) return;
+  let current = record.startBoard.slice();
+  current[record.pos] = record.mover;
+  S.board = current;
+  S.lastPlaced = record.pos;
+  S.popPos = record.pos;
+  S.highlight = { positions: record.sandwiched.map((s) => s.pos), processed: 0, current: null };
+  S.message = `スロー再生：${colorName(record.mover)}が置きました。挟まれた${colorName(escaping)}は${record.sandwiched.length}個です`;
+  render();
+  await sleep(1800);
+  if (stale()) return;
+  for (let i = 0; i < record.sandwiched.length; i++) {
+    const s = record.sandwiched[i];
+    const step = `（${i + 1}/${record.sandwiched.length}個目）`;
+    const dest = record.outcomes[i] ?? null;
+    S.highlight = { ...S.highlight, current: i };
+    if (dest === null) {
+      S.message = `${step}逃げ場がなく、捕まって裏返ります`;
+      render();
+      await sleep(900);
+      if (stale()) return;
+      S.flipping = { pos: s.pos, from: escaping, to: record.mover, durationMs: 1200 };
+      render();
+      await sleep(1300);
+      if (stale()) return;
+      current = applyEscape(current, s, null, record.mover);
+      S.board = current;
+      S.flipping = null;
+    } else {
+      S.choice = { s, options: [dest], escaping, awaitingHuman: false };
+      S.message = `${step}${colorName(escaping)}のコマは光ったマスへ逃げます`;
+      render();
+      await sleep(1100);
+      if (stale()) return;
+      S.choice = null;
+      S.flying = { from: s.pos, to: dest, color: escaping, durationMs: 1200 };
+      render();
+      await sleep(1300);
+      if (stale()) return;
+      current = applyEscape(current, s, dest, record.mover);
+      S.board = current;
+      S.flying = null;
+    }
+    S.highlight = { ...S.highlight, processed: i + 1, current: null };
+    render();
+    await sleep(600);
+    if (stale()) return;
+  }
+  S.message = "スロー再生おわり。現在の盤面に戻ります";
+  render();
+  await sleep(1000);
+  if (stale()) return;
+  finishReplay();
+}
+
+function scheduleCpu() {
+  if (cpuTimer) { clearTimeout(cpuTimer); cpuTimer = null; }
+  if (S.resolving || S.finished) return;
+  if (S.settings.mode !== "cpu" || S.turn === S.settings.humanColor) return;
+  const gen = generation;
+  const ctx = { settings: S.settings, stats: S.stats, history: S.history };
+  const startBoard = S.board;
+  const turn = S.turn;
+  cpuTimer = setTimeout(() => {
+    cpuTimer = null;
+    if (generation !== gen || S.resolving || S.finished) return;
+    const move = chooseCpuMove(startBoard, turn, S.settings.difficulty);
+    if (move) void playMove(startBoard, move, turn, ctx, gen);
+  }, 750);
+}
+
+function handleCell(pos) {
+  if (S.choice && S.choice.awaitingHuman && S.choice.options.includes(pos)) {
+    if (choiceResolver) choiceResolver(pos);
+    return;
+  }
+  if (!humanTurn()) return;
+  const move = legalMoves(S.board, S.turn).find((m) => m.pos === pos);
+  if (!move) return;
+  void playMove(S.board, move, S.turn, { settings: S.settings, stats: S.stats, history: S.history }, generation);
+}
+
+function startNewGame(nextSettings) {
+  generation += 1;
+  choiceResolver = null;
+  if (cpuTimer) { clearTimeout(cpuTimer); cpuTimer = null; }
+  S.settings = nextSettings;
+  S.board = initialBoard();
+  S.turn = BLACK;
+  S.history = [];
+  S.finished = false;
+  S.resolving = false;
+  S.choice = null;
+  S.highlight = null;
+  S.lastMove = null;
+  S.replaying = false;
+  replayRestore = null;
+  S.flying = null;
+  S.flipping = null;
+  S.lastPlaced = null;
+  S.popPos = null;
+  S.confirmReset = false;
+  S.selectedAdvicePos = null;
+  S.message = turnMessage(BLACK, nextSettings);
+  render();
+  scheduleCpu();
+}
+
+function undo() {
+  if (!canUndo()) return;
+  generation += 1;
+  choiceResolver = null;
+  if (cpuTimer) { clearTimeout(cpuTimer); cpuTimer = null; }
+  let index = S.history.length - 1;
+  if (S.settings.mode === "cpu") {
+    while (index >= 0 && S.history[index].turn !== S.settings.humanColor) index--;
+  }
+  const snapshot = S.history[index];
+  if (!snapshot) return;
+  S.board = snapshot.board;
+  S.turn = snapshot.turn;
+  S.stats = snapshot.stats;
+  S.history = S.history.slice(0, index);
+  S.finished = false;
+  S.choice = null;
+  S.highlight = null;
+  S.lastMove = null;
+  S.flying = null;
+  S.flipping = null;
+  S.lastPlaced = null;
+  S.selectedAdvicePos = null;
+  S.message = turnMessage(snapshot.turn);
+  render();
+  scheduleCpu();
+}
+
+function openOverlay(name) {
+  S.overlay = name;
+  if (name === "settings") S.draft = { ...S.settings };
+  if (name === "tutorial") {
+    S.tutorialStep = 0;
+    S.problemIndex = 0;
+    S.practice = null;
+  }
+  renderOverlay();
+  const sheet = document.getElementById("sheet");
+  if (sheet) sheet.scrollTop = 0;
+}
+function closeOverlay() {
+  S.overlay = null;
+  renderOverlay();
+}
+
+function practiceTap(pos) {
+  const problem = PRACTICE_PROBLEMS[S.problemIndex];
+  const pr = S.practice || { solved: false, feedback: "", showHint: false, resultBoard: null, chosen: null };
+  const legal = legalMoves(problem.board, BLACK).map((m) => m.pos);
+  if (pr.solved || !legal.includes(pos)) return;
+  const advice = analyzeMoves(problem.board, BLACK).find((a) => a.pos === pos);
+  const outcome = advice
+    ? `${coordLabel(pos)}は${advice.sandwiched}個挟んで、${advice.caught}個捕まえて、${advice.escaped}個逃がします。`
+    : "";
+  pr.chosen = pos;
+  if (problem.correct.includes(pos)) {
+    const move = legalMoves(problem.board, BLACK).find((m) => m.pos === pos);
+    if (move) pr.resultBoard = resolveMoveDetailed(problem.board, move, BLACK).board;
+    pr.solved = true;
+    pr.feedback = `${outcome}${problem.success}`;
+  } else {
+    const replyNote = advice && advice.reply && advice.reply.isCorner
+      ? `次に白が角の${coordLabel(advice.reply.pos)}を取れてしまいます。`
+      : "";
+    pr.feedback = `${outcome}${replyNote}${problem.wrong}`;
+  }
+  S.practice = pr;
+  renderOverlay();
+}
+
+document.addEventListener("click", (event) => {
+  const boardBtn = event.target.closest(".sq[data-pos]");
+  if (boardBtn) { handleCell(Number(boardBtn.dataset.pos)); return; }
+  const el = event.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.dataset.action;
+  const pos = el.dataset.pos !== undefined ? Number(el.dataset.pos) : null;
+  switch (action) {
+    case "again": startNewGame(S.settings); break;
+    case "undo": undo(); break;
+    case "reset":
+      S.confirmReset = true;
+      renderControls();
+      if (resetTimer) clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { S.confirmReset = false; renderControls(); }, 3000);
+      break;
+    case "reset-confirm": startNewGame(S.settings); break;
+    case "open-settings": openOverlay("settings"); break;
+    case "open-rules": openOverlay("rules"); break;
+    case "open-tutorial": openOverlay("tutorial"); break;
+    case "close-overlay": closeOverlay(); break;
+    case "overlay-backdrop":
+      if (event.target === el) closeOverlay();
+      break;
+    case "rules-to-tutorial": openOverlay("tutorial"); break;
+    case "draft": {
+      const name = el.dataset.name;
+      const value = el.dataset.value;
+      S.draft = { ...(S.draft || S.settings) };
+      S.draft[name] = name === "humanColor" ? Number(value) : value;
+      renderOverlay();
+      break;
+    }
+    case "apply-settings": {
+      const next = { ...(S.draft || S.settings) };
+      closeOverlay();
+      startNewGame(next);
+      document.getElementById("board-frame").scrollIntoView({ behavior: "smooth", block: "start" });
+      break;
+    }
+    case "coach-on":
+      S.coach = true;
+      S.selectedAdvicePos = null;
+      render();
+      break;
+    case "coach-off":
+      S.coach = false;
+      S.selectedAdvicePos = null;
+      render();
+      break;
+    case "select-advice":
+      S.selectedAdvicePos = pos;
+      render();
+      break;
+    case "play-advice":
+    case "choose-escape":
+      handleCell(pos);
+      break;
+    case "replay": void replayLastMove(); break;
+    case "stop-replay": stopReplay(); break;
+    case "tutorial-prev":
+      S.tutorialStep = Math.max(0, S.tutorialStep - 1);
+      renderOverlay();
+      { const sheet = document.getElementById("sheet"); if (sheet) sheet.scrollTop = 0; }
+      break;
+    case "tutorial-next":
+      S.tutorialStep = Math.min(TUTORIAL_TITLES.length - 1, S.tutorialStep + 1);
+      if (S.tutorialStep === 5) { S.problemIndex = 0; S.practice = null; }
+      renderOverlay();
+      { const sheet = document.getElementById("sheet"); if (sheet) sheet.scrollTop = 0; }
+      break;
+    case "tutorial-coach":
+      S.coach = true;
+      S.selectedAdvicePos = null;
+      closeOverlay();
+      render();
+      document.getElementById("board-frame").scrollIntoView({ behavior: "smooth", block: "start" });
+      break;
+    case "practice-cell": practiceTap(pos); break;
+    case "practice-hint": {
+      const pr = S.practice || { solved: false, feedback: "", showHint: false, resultBoard: null, chosen: null };
+      pr.showHint = true;
+      S.practice = pr;
+      renderOverlay();
+      break;
+    }
+    case "practice-next":
+      if (S.problemIndex + 1 < PRACTICE_PROBLEMS.length) {
+        S.problemIndex += 1;
+        S.practice = null;
+      } else {
+        S.tutorialStep = 6;
+      }
+      renderOverlay();
+      { const sheet = document.getElementById("sheet"); if (sheet) sheet.scrollTop = 0; }
+      break;
+    case "practice-skip":
+      S.tutorialStep = 6;
+      renderOverlay();
+      { const sheet = document.getElementById("sheet"); if (sheet) sheet.scrollTop = 0; }
+      break;
+  }
+});
+
+document.getElementById("btn-play-cpu").addEventListener("click", () => {
+  if (S.settings.mode !== "cpu") {
+    startNewGame({ mode: "cpu", difficulty: S.settings.difficulty, humanColor: BLACK });
+  }
+  document.getElementById("board-frame").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.getElementById("btn-intro-rules").addEventListener("click", () => openOverlay("rules"));
+document.getElementById("btn-intro-tutorial").addEventListener("click", () => openOverlay("tutorial"));
+
+document.getElementById("intro-diagram").innerHTML = escapeDiagramHtml();
+render();
+scheduleCpu();
+    </script>
+  </body>
+</html>
